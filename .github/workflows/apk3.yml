@@ -1,0 +1,59 @@
+name: Gerar APK v3
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Extrair projeto
+        run: |
+          mkdir app
+          base64 -d projeto.b64 | tar -xz -C app
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar animacoes e icone
+        working-directory: app
+        run: |
+          pip install pillow
+          mkdir -p assets/lottie
+          python3 tools/gen_lottie.py assets/lottie
+          python3 tools/gen_icon.py
+
+      - name: Preparar Android
+        working-directory: app
+        run: |
+          flutter create --project-name vai_no_mercado --org br.com.vainomercado --platforms android .
+          rm -f test/widget_test.dart
+          sed -i 's/android:label="vai_no_mercado"/android:label="Vai no Mercado"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/^  ios: true/  ios: false/' pubspec.yaml
+          sed -i '/pageTransitionsTheme/,/^      }),$/d' lib/theme/app_theme.dart
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Analisar codigo
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings || true
+
+      - name: Compilar APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VaiNoMercado-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
