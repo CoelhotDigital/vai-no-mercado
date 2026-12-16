@@ -1,0 +1,29 @@
+name: Publicar APK
+
+on:
+  push:
+    paths:
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: VaiNoMercado-apk
+          run-id: 49849431829
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+
+      - name: Criar Release com o APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp out/app-release.apk VaiNoMercado.apk
+          gh release create v1.0.0 VaiNoMercado.apk --repo "${{ github.repository }}" --title "Vai no Mercado 1.0.0" --notes "APK do app Vai no Mercado"
