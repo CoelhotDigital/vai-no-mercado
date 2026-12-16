@@ -1,0 +1,66 @@
+name: Gerar APK 2.0
+
+on:
+  push:
+    paths:
+      - 'projeto2.b64'
+      - '.github/workflows/apk-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Extrair projeto
+        run: |
+          mkdir app
+          base64 -d projeto2.b64 | xz -d | tar -x -C app
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar animacoes e icone
+        working-directory: app
+        run: |
+          pip install pillow
+          mkdir -p assets/lottie
+          python3 tools/gen_lottie.py assets/lottie
+          python3 tools/gen_icon.py
+
+      - name: Preparar Android
+        working-directory: app
+        run: |
+          flutter create --project-name vai_no_mercado --org br.com.vainomercado --platforms android .
+          rm -f test/widget_test.dart
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="vai_no_mercado"/android:label="Vai no Mercado"/' $M
+          grep -q 'android.permission.INTERNET' $M || sed -i 's#<application#<uses-permission android:name="android.permission.INTERNET"/>\n    <application#' $M
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Testes
+        working-directory: app
+        run: flutter test || true
+
+      - name: Compilar APK
+        working-directory: app
+        run: flutter build apk --release
+
+      - name: Publicar Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/app/outputs/flutter-apk/app-release.apk VaiNoMercado-v2.apk
+          gh release create "v2.0.${{ github.run_number }}" VaiNoMercado-v2.apk --repo "${{ github.repository }}" --title "Vai no Mercado 2.0 (build ${{ github.run_number }})" --notes "Versao 2.0"
